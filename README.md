@@ -261,7 +261,8 @@ No configuration needed — all reindex operations automatically use async mode 
 | Engine | Versions | Status |
 |--------|----------|--------|
 | Elasticsearch | 7.x, 8.x, 9.x | ✅ Verified |
-| OpenSearch | 1.x, 2.x, 3.x | ✅ Verified |
+| OpenSearch | 2.x, 3.x | ✅ Verified |
+| OpenSearch | 1.x | Untested, not supported |
 | Solr | 8.x, 9.x | Coming soon |
 
 Tested against: ES 7.17, ES 8.17, ES 9.0, OpenSearch 2.19, OpenSearch 3.0
