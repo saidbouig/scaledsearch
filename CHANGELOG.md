@@ -3,11 +3,34 @@
 All notable changes to ScaledSearch are documented here.
 This project follows [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.2.1] - 2026-12-09
+
+### Security
+- Updated runtime dependencies: `@elastic/elasticsearch` 9.3.4 → 9.6.0 and
+  `undici` 7.25.0 → 7.30.5 (high-severity advisories fixed after 7.30.0).
+  The client no longer pulls in `@opentelemetry/core`, which had a moderate
+  advisory. `npm audit --omit=dev` now reports 0 vulnerabilities.
 
 ### Fixed
 - `migrate create` now uses the configured engine when generating migration
-  files, including an OpenSearch-compatible default version constraint.
+  files, so OpenSearch projects get an OpenSearch template. Thanks
+  [@nick-kang](https://github.com/nick-kang) ([#22](https://github.com/saidbouig/scaledsearch/pull/22)).
+- The OpenSearch template's default `target_version` is `>=2.0`, matching the
+  supported OpenSearch 2.x and 3.x range.
+- `engines.node` is now `>=22` (was `>=18`). The Elasticsearch client that
+  installs today (`@elastic/elasticsearch` 9.6) requires Node 22. On Node 18
+  the CLI crashed at startup with `ReferenceError: File is not defined`,
+  including in 1.2.0. npm now warns users on older Node versions at install
+  time instead. Node 18 and 20 are both end-of-life.
+- Aligned the dev dependency `@vitest/coverage-v8` with `vitest` 3.2 so a clean
+  `npm ci` works again.
+
+### Docs
+- `target_version` is documented as informational: it is read but not yet
+  enforced at apply time.
+- OpenSearch 1.x is marked as untested and not supported.
+- The supported-versions line now reads "Supports Elasticsearch 7.x–9.x and
+  OpenSearch 2.x–3.x".
 
 ## [1.2.0] - 2026-06-18
 

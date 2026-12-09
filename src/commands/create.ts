@@ -26,7 +26,7 @@ const ELASTICSEARCH_MIGRATION_TEMPLATE = {
 const OPENSEARCH_MIGRATION_TEMPLATE = {
   description: '',
   engine: 'opensearch',
-  target_version: '>=3.0',
+  target_version: '>=2.0',
   operations: [
     {
       type: 'put_mapping',

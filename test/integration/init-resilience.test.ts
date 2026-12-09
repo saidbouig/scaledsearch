@@ -136,7 +136,7 @@ describe('create: uses the configured engine defaults', () => {
       const migrationPath = path.join(tmp, 'migrations', 'V001__add-search-mapping.yaml');
       const migration = parse(fs.readFileSync(migrationPath, 'utf-8'));
       expect(migration.engine).toBe('opensearch');
-      expect(migration.target_version).toBe('>=3.0');
+      expect(migration.target_version).toBe('>=2.0');
     } finally {
       cleanupTmpDir(tmp);
     }
