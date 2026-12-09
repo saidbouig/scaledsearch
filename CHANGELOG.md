@@ -17,6 +17,10 @@ This project follows [Keep a Changelog](https://keepachangelog.com/) and [Semant
   [@nick-kang](https://github.com/nick-kang) ([#22](https://github.com/saidbouig/scaledsearch/pull/22)).
 - The OpenSearch template's default `target_version` is `>=2.0`, matching the
   supported OpenSearch 2.x and 3.x range.
+- `engines.node` is now `>=20.18.1` (was `>=18`). The Elasticsearch client's
+  HTTP layer (`undici` 7) needs Node 20.18.1 or later; on Node 18 the CLI
+  crashed at startup with `ReferenceError: File is not defined`, including in
+  1.2.0. npm now warns Node 18 users at install time instead.
 - Aligned the dev dependency `@vitest/coverage-v8` with `vitest` 3.2 so a clean
   `npm ci` works again.
 
