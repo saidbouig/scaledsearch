@@ -13,7 +13,7 @@ scaledsearch migrate apply    # full name
 ss migrate apply              # shorthand
 ```
 
-Requirements: Node.js >= 18. No cluster connection is needed for `status`, `diff`,
+Requirements: Node.js >= 20.18.1. No cluster connection is needed for `status`, `diff`,
 `validate`, or `apply --dry-run` — those work fully offline.
 
 ## Quick start — new project
