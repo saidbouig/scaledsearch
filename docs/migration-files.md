@@ -45,7 +45,7 @@ rollback:
 |-------|----------|-------------|
 | `description` | recommended | Human-readable summary of the migration |
 | `engine` | optional | `elasticsearch` or `opensearch` |
-| `target_version` | optional | Version constraint (e.g. `">=8.0"`) checked at apply time |
+| `target_version` | optional | Version constraint (e.g. `">=8.0"`). Informational today: recorded but not enforced at apply time |
 | `operations` | **yes** | Ordered list of operations to apply — see [Operations](operations.md) |
 | `rollback` | optional | Ordered list of operations to undo this migration |
 

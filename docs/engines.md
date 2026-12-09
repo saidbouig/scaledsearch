@@ -7,7 +7,7 @@
 | OpenSearch | 1.x | Untested, not supported |
 | Solr | 8.x, 9.x | Coming soon |
 
-Tested against: ES 7.17, ES 8.17, ES 9.0, OpenSearch 2.19, OpenSearch 3.0.
+Supports Elasticsearch 7.x–9.x and OpenSearch 2.x–3.x.
 
 ## How it works
 
@@ -24,14 +24,16 @@ engine: elasticsearch   # or: opensearch
 
 ## Version constraints
 
-A migration may declare a `target_version` constraint that is checked at apply time:
+A migration may declare a `target_version` constraint:
 
 ```yaml
 target_version: ">=8.0"
 ```
 
-If the connected cluster doesn't satisfy the constraint, the migration won't be
-applied — useful for version-gated features like `dense_vector`.
+Today this field is informational only. ScaledSearch reads it but does not compare
+it against the connected cluster, so a migration is applied even if the cluster
+version does not match. Use it to document which versions a migration was
+written for, for example when it relies on `dense_vector`.
 
 ## System-object filtering on import
 
