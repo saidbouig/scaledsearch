@@ -87,6 +87,14 @@ scaledsearch migrate apply
 
 `scaledsearch migrate import` snapshots all indices, mappings, settings, and aliases into `V000__baseline.yaml` and marks it as already applied.
 
+<p align="center">
+  <a href="https://youtu.be/_E1z2-qjdQg"><img src="https://img.youtube.com/vi/_E1z2-qjdQg/hqdefault.jpg" alt="Talk: Elasticsearch Migrations Without Data Loss, ElasticFR #103" width="320"></a>
+</p>
+
+<p align="center">
+  <sub>Presented at <strong>ElasticFR #103</strong> (June 2026), republished on the <strong>Official Elastic Community</strong> channel. Talk in French.</sub>
+</p>
+
 ## Migration Commands
 
 | Command | Description |
