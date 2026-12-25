@@ -1,5 +1,6 @@
 import { Client } from '@elastic/elasticsearch';
-import { SearchEngine, ClusterInfo, AliasInfo, IndexInfo, ReindexOptions } from './interface';
+import { SearchEngine, ClusterInfo, AliasInfo, IndexInfo, ReindexOptions, TaskStatus, DocVersion } from './interface';
+import { parseTaskResponse } from './task';
 import { isBuiltinIndex, isBuiltinPipeline, isBuiltinTemplate } from './builtin-filters';
 
 // Build a _reindex request body from source/dest plus optional tuning.
@@ -93,8 +94,46 @@ export class ElasticsearchEngine implements SearchEngine {
     await this.client.index({ index, id, document: doc, refresh: 'true' });
   }
 
-  async createDocument(index: string, id: string, doc: any): Promise<void> {
-    await this.client.index({ index, id, document: doc, refresh: 'true', op_type: 'create' });
+  async createDocument(index: string, id: string, doc: any): Promise<DocVersion> {
+    const res: any = await this.client.index({ index, id, document: doc, refresh: 'true', op_type: 'create' });
+    return { seqNo: res._seq_no, primaryTerm: res._primary_term };
+  }
+
+  async getDocumentVersioned(index: string, id: string): Promise<{ source: any; version: DocVersion } | null> {
+    try {
+      const res: any = await this.client.get({ index, id });
+      return { source: res._source, version: { seqNo: res._seq_no, primaryTerm: res._primary_term } };
+    } catch (err: any) {
+      if (err?.meta?.statusCode === 404) return null;
+      throw err;
+    }
+  }
+
+  async indexDocumentIfMatch(index: string, id: string, doc: any, version: DocVersion): Promise<DocVersion | null> {
+    try {
+      const res: any = await this.client.index({
+        index, id, document: doc, refresh: 'true',
+        if_seq_no: version.seqNo, if_primary_term: version.primaryTerm,
+      });
+      return { seqNo: res._seq_no, primaryTerm: res._primary_term };
+    } catch (err: any) {
+      if (err?.meta?.statusCode === 409) return null;
+      throw err;
+    }
+  }
+
+  async deleteDocumentIfMatch(index: string, id: string, version: DocVersion): Promise<boolean> {
+    try {
+      await this.client.delete({
+        index, id, refresh: 'true',
+        if_seq_no: version.seqNo, if_primary_term: version.primaryTerm,
+      });
+      return true;
+    } catch (err: any) {
+      const code = err?.meta?.statusCode;
+      if (code === 409 || code === 404) return false;
+      throw err;
+    }
   }
 
   async deleteDocument(index: string, id: string): Promise<void> {
@@ -115,15 +154,9 @@ export class ElasticsearchEngine implements SearchEngine {
     return (result as any).task;
   }
 
-  async getTask(taskId: string): Promise<{ completed: boolean; total?: number; created?: number; error?: any }> {
+  async getTask(taskId: string): Promise<TaskStatus> {
     const result: any = await this.client.tasks.get({ task_id: taskId });
-    const status = result.task?.status;
-    return {
-      completed: result.completed,
-      total: status?.total,
-      created: status?.created,
-      error: result.error,
-    };
+    return parseTaskResponse(result);
   }
 
   async closeIndex(index: string): Promise<void> {

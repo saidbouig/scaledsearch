@@ -3,6 +3,7 @@ import { isInitialized, loadConfig, getMigrationsDir } from '../config/config';
 import { loadMigrations } from '../migration/parser';
 import { MigrationHistory } from '../migration/history';
 import { createEngine } from '../engine/factory';
+import { isAuthError, authErrorMessage } from '../util/errors';
 
 export async function diffCommand(): Promise<void> {
   const cwd = process.cwd();
@@ -37,7 +38,11 @@ export async function diffCommand(): Promise<void> {
     await engine.connect();
     const history = new MigrationHistory(engine, config.history.index);
     applied = await history.getApplied();
-  } catch {
+  } catch (err: any) {
+    if (isAuthError(err)) {
+      console.error(chalk.red(authErrorMessage(err, config.connection.host)));
+      process.exit(1);
+    }
     // Offline — show all as pending
   }
 

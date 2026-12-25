@@ -30,3 +30,30 @@ export function friendlyFsError(err: any, context: string): string {
       return `${prefix}: ${err?.message ?? String(err)}`;
   }
 }
+
+// HTTP status of a cluster error, whichever adapter threw it: the official
+// Elasticsearch client puts it on err.meta.statusCode, the HTTP adapter and
+// engine detection set err.statusCode.
+function clusterStatusCode(err: any): number | undefined {
+  const code = err?.meta?.statusCode ?? err?.statusCode;
+  if (typeof code === 'number') return code;
+  const m = /Authentication failed \((401|403)\)/.exec(err?.message ?? '');
+  return m ? Number(m[1]) : undefined;
+}
+
+// True when the cluster answered but refused the credentials (401) or the
+// user lacks a privilege (403). Such a cluster is reachable, so commands that
+// fall back to offline mode on connection errors must not do so here.
+export function isAuthError(err: any): boolean {
+  const code = clusterStatusCode(err);
+  return code === 401 || code === 403;
+}
+
+export function authErrorMessage(err: any, host: string): string {
+  const code = clusterStatusCode(err);
+  if (code === 401) {
+    return `Authentication failed (401) at ${host}: the cluster rejected the credentials. Check connection.auth in .scaledsearch/config.yaml.`;
+  }
+  const reason = err?.meta?.body?.error?.reason ?? err?.message ?? String(err);
+  return `Access denied (403) at ${host}: ${reason}. Check that the configured user has the privileges ScaledSearch needs.`;
+}

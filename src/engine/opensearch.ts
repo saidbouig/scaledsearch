@@ -1,4 +1,5 @@
-import { SearchEngine, ClusterInfo, AliasInfo, IndexInfo, ReindexOptions } from './interface';
+import { SearchEngine, ClusterInfo, AliasInfo, IndexInfo, ReindexOptions, TaskStatus, DocVersion } from './interface';
+import { parseTaskResponse } from './task';
 import { isBuiltinIndex, isBuiltinPipeline, isBuiltinTemplate } from './builtin-filters';
 
 // Build a _reindex request body from source/dest plus optional tuning.
@@ -52,9 +53,13 @@ export class OpenSearchEngine implements SearchEngine {
         let msg = text;
         try { msg = JSON.parse(text)?.error?.reason || text; } catch {}
         if (res.status === 401 || res.status === 403) {
-          throw new Error(`Authentication failed (${res.status}). Check your credentials in .scaledsearch/config.yaml`);
+          const authErr: any = new Error(`Authentication failed (${res.status}). Check your credentials in .scaledsearch/config.yaml`);
+          authErr.statusCode = res.status;
+          throw authErr;
         }
-        throw new Error(`${method} ${path} failed (${res.status}): ${msg}`);
+        const httpErr: any = new Error(`${method} ${path} failed (${res.status}): ${msg}`);
+        httpErr.statusCode = res.status;
+        throw httpErr;
       }
       return text ? JSON.parse(text) : {};
     } catch (err: any) {
@@ -111,7 +116,9 @@ export class OpenSearchEngine implements SearchEngine {
     try {
       await this.request('HEAD', `/${index}`);
       return true;
-    } catch {
+    } catch (err: any) {
+      // A 401/403 means we can't tell, not that the index is missing.
+      if (err?.statusCode === 401 || err?.statusCode === 403) throw err;
       return false;
     }
   }
@@ -128,8 +135,47 @@ export class OpenSearchEngine implements SearchEngine {
     await this.request('PUT', `/${index}/_doc/${id}?refresh=true`, doc);
   }
 
-  async createDocument(index: string, id: string, doc: any): Promise<void> {
-    await this.request('PUT', `/${index}/_doc/${id}?refresh=true&op_type=create`, doc);
+  async createDocument(index: string, id: string, doc: any): Promise<DocVersion> {
+    const res = await this.request('PUT', `/${index}/_doc/${id}?refresh=true&op_type=create`, doc);
+    return { seqNo: res._seq_no, primaryTerm: res._primary_term };
+  }
+
+  async getDocumentVersioned(index: string, id: string): Promise<{ source: any; version: DocVersion } | null> {
+    try {
+      const res = await this.request('GET', `/${index}/_doc/${id}`);
+      if (res.found === false) return null;
+      return { source: res._source, version: { seqNo: res._seq_no, primaryTerm: res._primary_term } };
+    } catch (err: any) {
+      if (err?.statusCode === 404) return null;
+      throw err;
+    }
+  }
+
+  async indexDocumentIfMatch(index: string, id: string, doc: any, version: DocVersion): Promise<DocVersion | null> {
+    try {
+      const res = await this.request(
+        'PUT',
+        `/${index}/_doc/${id}?refresh=true&if_seq_no=${version.seqNo}&if_primary_term=${version.primaryTerm}`,
+        doc,
+      );
+      return { seqNo: res._seq_no, primaryTerm: res._primary_term };
+    } catch (err: any) {
+      if (err?.statusCode === 409) return null;
+      throw err;
+    }
+  }
+
+  async deleteDocumentIfMatch(index: string, id: string, version: DocVersion): Promise<boolean> {
+    try {
+      await this.request(
+        'DELETE',
+        `/${index}/_doc/${id}?refresh=true&if_seq_no=${version.seqNo}&if_primary_term=${version.primaryTerm}`,
+      );
+      return true;
+    } catch (err: any) {
+      if (err?.statusCode === 409 || err?.statusCode === 404) return false;
+      throw err;
+    }
   }
 
   async deleteDocument(index: string, id: string): Promise<void> {
@@ -150,15 +196,9 @@ export class OpenSearchEngine implements SearchEngine {
     return result.task;
   }
 
-  async getTask(taskId: string): Promise<{ completed: boolean; total?: number; created?: number; error?: any }> {
+  async getTask(taskId: string): Promise<TaskStatus> {
     const result = await this.request('GET', `/_tasks/${taskId}`);
-    const status = result.task?.status;
-    return {
-      completed: result.completed,
-      total: status?.total,
-      created: status?.created,
-      error: result.error,
-    };
+    return parseTaskResponse(result);
   }
 
   async closeIndex(index: string): Promise<void> {

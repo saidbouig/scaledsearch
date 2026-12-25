@@ -3,6 +3,7 @@ import { isInitialized, loadConfig, getMigrationsDir } from '../config/config';
 import { loadMigrations, MigrationFile, MigrationOperation } from '../migration/parser';
 import { MigrationHistory } from '../migration/history';
 import { createEngine } from '../engine/factory';
+import { isAuthError, authErrorMessage } from '../util/errors';
 import { validateMigrations } from '../migration/validator';
 import { executeOperation } from '../migration/executor';
 
@@ -82,7 +83,11 @@ export async function migrateCommand(options: { dryRun?: boolean; target?: strin
       if (applied.length > 0) {
         appliedMaxVersion = Math.max(...applied.map(a => a.version));
       }
-    } catch {
+    } catch (err: any) {
+      if (isAuthError(err)) {
+        console.error(chalk.red(authErrorMessage(err, config.connection.host)));
+        process.exit(1);
+      }
       console.log(chalk.yellow('(offline — showing all migrations)\n'));
     }
     // Honor --target in dry-run too so the preview matches what a real
@@ -130,7 +135,7 @@ export async function migrateCommand(options: { dryRun?: boolean; target?: strin
   // Acquire lock
   const locked = await history.acquireLock();
   if (!locked) {
-    console.log(chalk.red('\nAnother migration is in progress. Lock expires after 10 minutes if the process crashed.'));
+    console.log(chalk.red('\nAnother migration or rollback is in progress. If that process crashed, its lock can be taken over 5 minutes after its last renewal.'));
     process.exit(1);
   }
 
@@ -201,8 +206,10 @@ export async function migrateCommand(options: { dryRun?: boolean; target?: strin
         continue;
       }
       for (const op of m.operations) {
+        history.assertLockHeld();
         await executeOperation(engine, op);
       }
+      history.assertLockHeld();
 
       const elapsed = Date.now() - start;
       await history.recordSuccess({

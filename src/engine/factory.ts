@@ -25,7 +25,9 @@ async function detectEngine(host: string, auth?: any): Promise<DetectedEngine> {
     const headers = buildAuthHeaders(auth);
     const res = await fetch(host, { signal: controller.signal, headers });
     if (res.status === 401 || res.status === 403) {
-      throw new Error(`Authentication failed (${res.status}). Check your auth settings in .scaledsearch/config.yaml`);
+      const authErr: any = new Error(`Authentication failed (${res.status}). Check your auth settings in .scaledsearch/config.yaml`);
+      authErr.statusCode = res.status;
+      throw authErr;
     }
     const info = (await res.json()) as { version?: { number?: string; distribution?: string } };
     const version = parseInt(info.version?.number?.split('.')[0] || '9', 10);
