@@ -1,5 +1,5 @@
 import chalk from 'chalk';
-import { SearchEngine, ReindexOptions } from '../engine/interface';
+import { SearchEngine, ReindexOptions, TaskStatus } from '../engine/interface';
 import { MigrationOperation } from './parser';
 
 const VALID_TYPES = [
@@ -19,6 +19,50 @@ function formatProgress(created: number, total: number): string {
   if (total === 0) return '0%';
   const pct = Math.round((created / total) * 100);
   return `${pct}% (${created.toLocaleString()}/${total.toLocaleString()} docs)`;
+}
+
+function isVersionConflict(failure: any): boolean {
+  return failure?.status === 409 || failure?.cause?.type === 'version_conflict_engine_exception';
+}
+
+function describeFailure(failure: any): string {
+  const where = failure?.id !== undefined ? `doc ${failure.id}` : failure?.index ? `index ${failure.index}` : 'request';
+  const cause = failure?.cause ?? failure?.reason ?? failure;
+  const type = cause?.type;
+  const reason = cause?.reason ?? (typeof cause === 'string' ? cause : undefined);
+  const text = [type, reason].filter(Boolean).join(': ') || JSON.stringify(cause);
+  return `${where}: ${text}`;
+}
+
+// A reindex task can finish with completed=true while the cluster rejected
+// some documents, was cancelled, or timed out. The destination index is then
+// incomplete, so the migration must fail before any later operation (such as
+// swap_alias) runs. Version conflicts skipped under `conflicts: proceed` are
+// intended and are not failures.
+export function checkReindexResult(task: TaskStatus, source: string, dest: string, options?: ReindexOptions): void {
+  const label = `Reindex ${source} → ${dest}`;
+  const counts = task.total !== undefined ? ` (${task.created ?? 0} created, ${task.updated ?? 0} updated, of ${task.total})` : '';
+
+  if (task.canceled) {
+    throw new Error(`${label} was cancelled (${task.canceled})${counts}. The destination index is incomplete.`);
+  }
+
+  let failures = task.failures ?? [];
+  if (options?.conflicts === 'proceed') {
+    failures = failures.filter(f => !isVersionConflict(f));
+  }
+  if (failures.length > 0) {
+    const shown = failures.slice(0, 3).map(f => `\n    - ${describeFailure(f)}`).join('');
+    const more = failures.length > 3 ? `\n    ... and ${failures.length - 3} more` : '';
+    throw new Error(
+      `${label} finished with ${failures.length} failed document(s)${counts}. ` +
+        `The destination index is incomplete. First failures:${shown}${more}`,
+    );
+  }
+
+  if (task.timedOut) {
+    throw new Error(`${label} timed out on the cluster${counts}. The destination index may be incomplete.`);
+  }
 }
 
 async function executeReindex(engine: SearchEngine, source: string, dest: string, script?: string, options?: ReindexOptions): Promise<void> {
@@ -48,6 +92,7 @@ async function executeReindex(engine: SearchEngine, source: string, dest: string
     }
 
     if (task.completed) {
+      checkReindexResult(task, source, dest, options);
       if (task.total && task.total > 0) {
         process.stdout.write(` ${formatProgress(task.created || task.total, task.total)}`);
       }

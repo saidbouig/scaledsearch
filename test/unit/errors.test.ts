@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { friendlyFsError } from '../../src/util/errors';
+import { friendlyFsError, isAuthError, authErrorMessage } from '../../src/util/errors';
 
 describe('friendlyFsError', () => {
   it('formats EACCES with the path', () => {
@@ -76,5 +76,34 @@ describe('friendlyFsError', () => {
     expect(out).not.toContain('syscall');
     expect(out).not.toContain('errno');
     expect(out).not.toContain('mkdir');
+  });
+});
+
+describe('isAuthError / authErrorMessage', () => {
+  it('recognizes 401/403 from the official Elasticsearch client (meta.statusCode)', () => {
+    const err = { name: 'ResponseError', meta: { statusCode: 403, body: { error: { reason: 'action [indices:data/read/search] is unauthorized for user [ci]' } } } };
+    expect(isAuthError(err)).toBe(true);
+    expect(authErrorMessage(err, 'http://es:9200')).toBe(
+      'Access denied (403) at http://es:9200: action [indices:data/read/search] is unauthorized for user [ci]. Check that the configured user has the privileges ScaledSearch needs.',
+    );
+  });
+
+  it('recognizes 401/403 from the HTTP adapter and engine detection (statusCode)', () => {
+    const err: any = new Error('Authentication failed (401). Check your credentials in .scaledsearch/config.yaml');
+    err.statusCode = 401;
+    expect(isAuthError(err)).toBe(true);
+    expect(authErrorMessage(err, 'http://es:9200')).toMatch(/^Authentication failed \(401\) at http:\/\/es:9200/);
+  });
+
+  it('falls back to the "Authentication failed (40x)" message', () => {
+    expect(isAuthError(new Error('Authentication failed (403). Check your auth settings'))).toBe(true);
+  });
+
+  it('does not treat connection errors or other HTTP errors as auth errors', () => {
+    expect(isAuthError(new Error('ECONNREFUSED'))).toBe(false);
+    expect(isAuthError({ code: 'ENOTFOUND' })).toBe(false);
+    expect(isAuthError({ statusCode: 404 })).toBe(false);
+    expect(isAuthError({ meta: { statusCode: 500 } })).toBe(false);
+    expect(isAuthError(undefined)).toBe(false);
   });
 });

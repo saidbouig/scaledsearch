@@ -32,7 +32,7 @@ export async function rollbackCommand(options: { to?: string }): Promise<void> {
 
   const locked = await history.acquireLock();
   if (!locked) {
-    console.log(chalk.red('\nAnother migration is in progress. Lock expires after 10 minutes if the process crashed.'));
+    console.log(chalk.red('\nAnother migration or rollback is in progress. If that process crashed, its lock can be taken over 5 minutes after its last renewal.'));
     process.exit(1);
   }
 
@@ -84,8 +84,10 @@ export async function rollbackCommand(options: { to?: string }): Promise<void> {
 
     try {
       for (const op of file.rollback!) {
+        history.assertLockHeld();
         await executeOperation(engine, op);
       }
+      history.assertLockHeld();
 
       await history.removeEntry(entry.version);
       const elapsed = Date.now() - start;

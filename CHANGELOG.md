@@ -3,6 +3,28 @@
 All notable changes to ScaledSearch are documented here.
 This project follows [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- A `reindex` whose task finished with rejected documents (for example a value
+  that doesn't fit the new mapping) was reported as a success, so later
+  operations such as `swap_alias` ran on an incomplete index. The migration
+  now fails with the number of failed documents and the first reasons, before
+  any later operation. The same applies to a cancelled or timed-out reindex
+  task. Version conflicts skipped under `conflicts: proceed` are still allowed.
+- The migration lock expired after 10 minutes and was never renewed, so a
+  second `apply` could take it over during a long reindex, and releasing the
+  lock deleted it without checking who owned it. The holder now renews the
+  lock every 30 seconds while it runs. Another process can take it over only
+  after 5 minutes without a renewal (10 minutes for locks written by older
+  versions), using a compare-and-swap write so only one process wins. A
+  process that lost its lock stops before its next operation, and release
+  only removes its own lock. This covers both `apply` and `rollback`.
+- `status`, `validate`, `diff` and `apply --dry-run` reported a cluster that
+  rejected the credentials (401) or the user's privileges (403) as "offline"
+  and exited 0. They now print the authentication error and exit 1. An
+  unreachable cluster still falls back to offline mode.
+
 ## [1.2.1] - 2026-12-09
 
 ### Security

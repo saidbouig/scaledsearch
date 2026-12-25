@@ -33,6 +33,30 @@ export interface ReindexOptions {
   query?: any;
 }
 
+// Result of polling a reindex task. `failures` are documents the cluster
+// rejected (mapping errors, version conflicts under conflicts=abort, ...);
+// `canceled` is the cancel reason when the task was cancelled; `timedOut`
+// is true when some bulk or search requests timed out. A task can report
+// completed=true together with any of these, so callers must check them.
+export interface TaskStatus {
+  completed: boolean;
+  total?: number;
+  created?: number;
+  updated?: number;
+  versionConflicts?: number;
+  failures?: any[];
+  canceled?: string;
+  timedOut?: boolean;
+  error?: any;
+}
+
+// Sequence number + primary term of a document write, used for optimistic
+// concurrency control (if_seq_no / if_primary_term).
+export interface DocVersion {
+  seqNo: number;
+  primaryTerm: number;
+}
+
 export interface SearchEngine {
   connect(): Promise<void>;
   getClusterInfo(): Promise<ClusterInfo>;
@@ -45,12 +69,19 @@ export interface SearchEngine {
   getMapping(index: string): Promise<any>;
   getSettings(index: string): Promise<any>;
   indexDocument(index: string, id: string, doc: any): Promise<void>;
-  createDocument(index: string, id: string, doc: any): Promise<void>;
+  createDocument(index: string, id: string, doc: any): Promise<DocVersion | void>;
+  // Versioned document access for compare-and-swap writes (the migration lock).
+  // getDocumentVersioned returns null when the document does not exist.
+  // indexDocumentIfMatch / deleteDocumentIfMatch return null / false when the
+  // document changed since `version` (HTTP 409) instead of throwing.
+  getDocumentVersioned(index: string, id: string): Promise<{ source: any; version: DocVersion } | null>;
+  indexDocumentIfMatch(index: string, id: string, doc: any, version: DocVersion): Promise<DocVersion | null>;
+  deleteDocumentIfMatch(index: string, id: string, version: DocVersion): Promise<boolean>;
   deleteDocument(index: string, id: string): Promise<void>;
   search(index: string, query: any): Promise<any>;
   reindex(source: string, dest: string, script?: string, options?: ReindexOptions): Promise<void>;
   reindexAsync(source: string, dest: string, script?: string, options?: ReindexOptions): Promise<string>;
-  getTask(taskId: string): Promise<{ completed: boolean; total?: number; created?: number; error?: any }>;
+  getTask(taskId: string): Promise<TaskStatus>;
   closeIndex(index: string): Promise<void>;
   openIndex(index: string): Promise<void>;
   addAlias(index: string, alias: string, options?: { filter?: any; routing?: string; index_routing?: string; search_routing?: string; is_write_index?: boolean }): Promise<void>;

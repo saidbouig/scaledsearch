@@ -3,6 +3,7 @@ import { isInitialized, loadConfig, getMigrationsDir } from '../config/config';
 import { loadMigrations } from '../migration/parser';
 import { MigrationHistory } from '../migration/history';
 import { createEngine } from '../engine/factory';
+import { isAuthError, authErrorMessage } from '../util/errors';
 
 export async function statusCommand(): Promise<void> {
   const cwd = process.cwd();
@@ -42,7 +43,11 @@ export async function statusCommand(): Promise<void> {
     applied = await history.getApplied();
     allEntries = await history.getAllEntries();
     connected = true;
-  } catch {
+  } catch (err: any) {
+    if (isAuthError(err)) {
+      console.error(chalk.red(authErrorMessage(err, config.connection.host)));
+      process.exit(1);
+    }
     // Offline mode — just show filesystem state
   }
 
