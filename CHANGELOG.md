@@ -3,7 +3,18 @@
 All notable changes to ScaledSearch are documented here.
 This project follows [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.2.2] - 2026-12-25
+
+### Upgrade notes
+- `status`, `diff`, `validate` and `apply --dry-run` now exit 1 when the
+  cluster answers 401 or 403. Before, they printed "offline" and exited 0.
+  Scripts or CI jobs that passed with bad or missing credentials will now
+  fail until the credentials are fixed.
+- Upgrade every machine and CI runner that runs `apply` or `rollback` against
+  the same cluster at the same time. 1.2.1 and older ignore lock renewals:
+  they still treat any lock as expired 10 minutes after it was taken, so a
+  1.2.1 process can take over the lock of a 1.2.2 run that is still going.
+  1.2.1 also deletes the lock on exit without checking who owns it.
 
 ### Fixed
 - A `reindex` whose task finished with rejected documents (for example a value

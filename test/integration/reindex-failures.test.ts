@@ -35,6 +35,7 @@ for (const [label, reachable, make] of targets) {
       for (const i of created.splice(0)) await cleanupIndex(engine, i);
     });
 
+    // Elasticsearch 8+ reports document_parsing_exception, OpenSearch mapper_parsing_exception.
     it('fails when a document is rejected by the destination mapping', async () => {
       const src = name('ss_rx_src');
       const dst = name('ss_rx_dst');
@@ -45,7 +46,7 @@ for (const [label, reachable, make] of targets) {
       await engine.createIndex(dst, { mappings: { properties: { price: { type: 'float' } } } });
 
       await expect(executeOperation(engine, { type: 'reindex', source: src, dest: dst } as any)).rejects.toThrow(
-        /finished with 1 failed document\(s\) \(2 created, 0 updated, of 3\).*doc 3: document_parsing_exception/s,
+        /finished with 1 failed document\(s\) \(2 created, 0 updated, of 3\).*doc 3: (document|mapper)_parsing_exception/s,
       );
       await refresh(dst);
       expect(await count(dst)).toBe(2);
